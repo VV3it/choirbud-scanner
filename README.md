@@ -26,6 +26,13 @@ Secrets (the database address and its service key) are stored as **GitHub Action
 3. Settings, Actions, General: under "Fork pull request workflows" choose "Require approval for all outside collaborators".
 4. Actions tab, "Read waiting scans", **Run workflow** to test it. The first run installs homr and takes several minutes.
 
+## The homr model files
+
+The pinned homr build needs model 566, and homr's own download page no longer offers it. This repository therefore keeps the five
+model files (about 135 MB, SHA-256 in `scripts/setup_homr.sh`) as the release asset `homr-models-566.zip` under the release
+`models-566`. The models are homr's, under AGPL-3.0, the same licence as the code that runs them. Setup (once):
+Releases, Draft a new release, tag `models-566`, attach `homr-models-566.zip`, Publish.
+
 ## Things to know
 
 - **Speed.** Scheduled runs are often a few minutes late, and the first run after the cache expires reinstalls homr (about 5 minutes).
