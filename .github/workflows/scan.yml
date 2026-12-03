@@ -1,0 +1,73 @@
+name: Read waiting scans
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"      # GitHub runs scheduled jobs when it can; a few minutes late is normal
+  workflow_dispatch:            # the "Run workflow" button
+  repository_dispatch:          # optional: something else can wake it, see README
+    types: [scan-uploaded]
+
+# One reader at a time. A newer run waits for the current one instead of cancelling it.
+concurrency:
+  group: scan-worker
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    # The secrets are given only to the two steps that need them (below), never to the setup, cache or install steps.
+    env:
+      QUIET_LOGS: "true"        # this repository is public, so its logs are too: no score ids in them
+    steps:
+      # Costs a few seconds. Nothing below runs when no scan is waiting.
+      - name: Is anything waiting?
+        id: queue
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          waiting=$(curl -fsS "$SUPABASE_URL/rest/v1/jobs?status=eq.queued&select=id&limit=1" \
+            -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+            | python3 -c "import sys, json; print('yes' if json.load(sys.stdin) else 'no')")
+          echo "waiting=$waiting" >> "$GITHUB_OUTPUT"
+          echo "scans waiting: $waiting"
+
+      - uses: actions/checkout@v4
+        if: steps.queue.outputs.waiting == 'yes'
+
+      - uses: actions/setup-python@v5
+        id: py
+        if: steps.queue.outputs.waiting == 'yes'
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Restore homr (kept between runs)
+        id: homr
+        if: steps.queue.outputs.waiting == 'yes'
+        uses: actions/cache@v4
+        with:
+          path: ~/homr
+          key: homr-412ec80-py${{ steps.py.outputs.python-version }}-${{ runner.os }}-${{ hashFiles('scripts/setup_homr.sh') }}
+
+      - name: Install homr (first run, or after the cache expired)
+        if: steps.queue.outputs.waiting == 'yes' && steps.homr.outputs.cache-hit != 'true'
+        run: bash scripts/setup_homr.sh
+
+      - name: Install the worker's requirements
+        if: steps.queue.outputs.waiting == 'yes'
+        run: pip install -r requirements.txt
+
+      - name: Read the waiting scans
+        if: steps.queue.outputs.waiting == 'yes'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          HOMR_PYTHON: /home/runner/homr/venv/bin/python
+          HOMR_SRC: /home/runner/homr/src/homr-412ec80a2f08d42f42416e84b6bbd213055c74df
+          DRAIN_SECONDS: "3000"
+        run: python drain.py

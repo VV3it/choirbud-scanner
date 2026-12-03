@@ -1,0 +1,56 @@
+# Choirbud scanner (the homr reading pipeline)
+
+This is the part of Choirbud that turns a photo of sheet music into MusicXML. It reads each page with
+[homr](https://github.com/liebharc/homr) (pinned build, model 566) and adds free repairs on top: staff counting and system
+splitting with computer vision, a tenor octave rule, time-signature repair, barline and rest repairs, accidental signs, and a bar
+check that re-reads bars whose notes don't add up. It calls no paid service.
+
+The web app, the accounts and the music library are **not** here. They live in a separate private project. This repository only
+reads scans that are waiting in the app's job queue and writes the finished music back.
+
+## How it runs
+
+A GitHub Actions workflow (`.github/workflows/scan.yml`) runs about every 5 minutes:
+
+1. It asks the database whether any scan is waiting. If not, it stops after a few seconds.
+2. If one is, it installs homr (kept between runs) and runs `python drain.py`, which reads every waiting scan and exits.
+
+Secrets (the database address and its service key) are stored as **GitHub Actions secrets**, never in this code.
+
+## Setup (once)
+
+1. Create this repository on GitHub as **public** (the free unlimited Actions minutes are for public repositories).
+2. In the repository: Settings, Secrets and variables, Actions, add two repository secrets:
+   - `SUPABASE_URL`: your Supabase project address.
+   - `SUPABASE_SERVICE_ROLE_KEY`: the **service role** key. It has full access to your data, so it must only ever go here.
+3. Settings, Actions, General: under "Fork pull request workflows" choose "Require approval for all outside collaborators".
+4. Actions tab, "Read waiting scans", **Run workflow** to test it. The first run installs homr and takes several minutes.
+
+## Things to know
+
+- **Speed.** Scheduled runs are often a few minutes late, and the first run after the cache expires reinstalls homr (about 5 minutes).
+  A scan can wait 5 to 15 minutes. Open the Actions tab and press "Run workflow" to read waiting scans right away.
+- **Public logs.** The workflow logs of a public repository are public. `QUIET_LOGS=true` keeps score ids out of them. Photos and
+  music are never printed.
+- **Scheduled runs stop after 60 days without any commit** to the repository (GitHub's rule). Push a small change now and then, or
+  re-enable the workflow in the Actions tab.
+- **Running it on your own computer** still works: copy `.env.example` to `.env`, set the homr paths, and run `python worker.py`.
+- **homr and its models are AGPL-3.0.** Keeping this source public is how people using the service are offered the source of any
+  modified version. Choose a licence for the code in this repository deliberately (none is set yet).
+
+## Security notes
+
+- The service key is given only to the two workflow steps that need it, and homr (other people's code) is started with every
+  database setting removed from its environment (`clean_env`, tested in `test_clean_env.py`).
+- The workflow has no `pull_request` or `pull_request_target` trigger, so a stranger's pull request never runs with the secrets.
+- The service key has full access to the database. If it ever appears in a log, a commit or a message, replace it in Supabase
+  (Project Settings, API) and in the repository secrets straight away.
+- Report a security problem by emailing the owner, not by opening a public issue.
+
+## Tests
+
+```
+python -m unittest test_clean_env test_barfix test_octave_rule test_staves test_accidentals test_split_measures test_extra_rests test_missed_barlines test_mixed_systems test_orientation test_preprocess
+```
+
+The harness that measured this pipeline (50 new pages, each stage's effect) is not part of this repository.

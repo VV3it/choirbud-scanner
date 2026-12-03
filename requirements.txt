@@ -1,0 +1,12 @@
+supabase>=2.9
+python-dotenv>=1.0
+pillow>=12
+# choir_omr's computer-vision checks run in THIS environment (homr itself runs in its own, see HOMR_PYTHON in the README).
+numpy>=2.4.2,<3
+opencv-python-headless>=4.13.0.92,<6
+
+# homr is NOT installed from here. The recommended reader is a pinned build run in a separate environment: set
+# HOMR_PYTHON and HOMR_SRC (see the README, "Reading scores with homr"). homr and its models are AGPL-3.0.
+#
+# Optional FALLBACK, used only when HOMR_PYTHON/HOMR_SRC are unset. Older (model 509) and measurably less accurate:
+#   pip install "homr[cpu]>=0.7.1"
