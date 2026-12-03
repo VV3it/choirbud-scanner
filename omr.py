@@ -13,7 +13,9 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from PIL import Image, ImageOps
@@ -314,6 +316,40 @@ def _layout_staves(layout: str, has_piano: bool, staves_per_system: int | None =
     return None if names is None else len(names)
 
 
+def page_workers(pages: int) -> int:
+    """How many pages are read at the same time: PAGE_WORKERS in worker/.env (default 2), never more than there are pages.
+    Each one is its own homr process, so more at once means more memory; set it to 1 to read one page at a time."""
+    try:
+        wanted = int(os.environ.get("PAGE_WORKERS", "2"))
+    except ValueError:
+        wanted = 2
+    return max(1, min(pages, wanted))
+
+
+def read_pages(image_paths: list[Path], k: int | None, variant: dict | None = None):
+    """Reads every page (several at once, see page_workers) and returns one (MusicXML, notes, mixed) per page, in page order.
+    `mixed` is the MixedSystems that page raised (its systems hold different numbers of staves), else None. Any other problem
+    is raised, for the first page that had one."""
+    total = len(image_paths)
+
+    def one(item: tuple[int, Path]):
+        i, p = item
+        t0 = time.perf_counter()
+        try:
+            xml, flags = read_unit(preprocess(p, variant) if variant else preprocess(p), k)
+            out = (xml, flags, None)
+        except MixedSystems as m:
+            out = (None, None, m)
+        print(f"  [time] page {i + 1} of {total} read in {time.perf_counter() - t0:.0f}s")
+        return out
+
+    workers = page_workers(total)
+    if workers == 1:
+        return [one(x) for x in enumerate(image_paths)]
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        return list(pool.map(one, enumerate(image_paths)))
+
+
 def run_omr(
     image_paths: list[Path],
     layout: str,
@@ -330,17 +366,18 @@ def run_omr(
     sections: list[tuple[str, int | None]] = []  # (MusicXML, staves per system) in page order; used only if some page mixes system sizes
     mixed = False
     notes: list[str] = []
-    for i, p in enumerate(image_paths):
+    started = time.perf_counter()
+    for i, (xml, flags, mix) in enumerate(read_pages(image_paths, k, variant)):
         label = f"Section {i + 1}: " if len(image_paths) > 1 else ""
-        try:
-            xml, flags = read_unit(preprocess(p, variant) if variant else preprocess(p), k)
+        if mix is None:
             pages.append(xml)
             sections.append((xml, None))  # None: the layout's own staves per system
-        except MixedSystems as m:
+        else:
             mixed = True
-            flags = [f for f in m.flags if not f.startswith("this page mixes")]  # _combine_mixed says it once, with the sizes
-            sections.extend((s["xml"], s["staves"]) for s in m.sections)
+            flags = [f for f in mix.flags if not f.startswith("this page mixes")]  # _combine_mixed says it once, with the sizes
+            sections.extend((s["xml"], s["staves"]) for s in mix.sections)
         notes.extend(f"{label}{f}" for f in flags)
+    print(f"  [time] all {len(image_paths)} page{'s' if len(image_paths) != 1 else ''} read in {time.perf_counter() - started:.0f}s")
     sizes = [s for _, s in sections if s]
     if mixed and layout not in ("open_score", "custom") and k and sizes and k not in sizes:
         # A fixed layout was chosen, yet NO line of the page has that many staves. That almost always means the wrong layout

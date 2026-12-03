@@ -274,3 +274,29 @@ def reread_bar(current_xml: str, readings: list[tuple[str, str]], part_id: str, 
     count, new, label = max(votes.values(), key=lambda v: v[0])
     out, _ = _swap_in(root, part, measure, new, bar_number, label, True)
     return out, f"Bar {bar_number} was changed: {count} of {usable} new readings agreed on a different version."
+
+
+def reread_bars(current_xml: str, readings: list[tuple[str, str]], requests: list[tuple[str, int]]) -> tuple[str | None, list[tuple[bool, str]]]:
+    """Several bars asked for at once, all judged against the same fresh readings (the pages are only read once for the lot).
+    `requests` holds (part id, bar number); part id '*' means that bar in every part. Each change builds on the one before.
+    Returns (the new MusicXML, or None when nothing changed; one (changed, message for the singer) per request, in order)."""
+    xml_now = current_xml
+    results: list[tuple[bool, str]] = []
+    changed_any = False
+    for part, bar in requests:
+        ids = [p.get("id") for p in ET.fromstring(xml_now).findall("part")] if part == "*" else [part]
+        changed_parts = 0
+        last_msg = ""
+        for pid in ids:
+            changed, last_msg = reread_bar(xml_now, readings, pid, bar)
+            if changed:
+                xml_now = changed
+                changed_parts += 1
+        if changed_parts:
+            changed_any = True
+            results.append((True, f"Bar {bar} was changed in {changed_parts} part{'s' if changed_parts != 1 else ''} after reading the page again."))
+        elif len(ids) == 1 and last_msg:
+            results.append((False, last_msg))  # one part: say exactly why nothing changed
+        else:
+            results.append((False, f"The scanner read bar {bar} the same way again, so it was left as it is."))
+    return (xml_now if changed_any else None), results

@@ -146,6 +146,53 @@ class RereadBar(unittest.TestCase):
         self.assertIsNotNone(new)
 
 
+class RereadSeveralBars(unittest.TestCase):
+    """Bars queued together are judged against one set of readings, each change building on the last."""
+    WRONG2 = note("C", 4) + note("D", 4) + note("E", 4) + note("G", 4)
+    WRONG3 = note("A", 4) + note("A", 4) + note("A", 4) + note("A", 4)
+
+    def three(self, b2, b3):
+        return score({"P1": [measure(1, GOOD4, 4), measure(2, b2), measure(3, b3)],
+                      "P2": [measure(1, GOOD4, 4), measure(2, GOOD4), measure(3, GOOD4)]})
+
+    def pitches(self, xml, bar):
+        m = ET.fromstring(xml).findall("part")[0].findall("measure")[bar - 1]
+        return [n.findtext("pitch/step") for n in m.findall("note")]
+
+    def test_two_bars_are_fixed_in_one_go(self):
+        from choir_omr.barfix import reread_bars
+        cur = self.three(self.WRONG2, self.WRONG3)
+        good = self.three(GOOD4, GOOD4)
+        new, results = reread_bars(cur, [("a", good), ("b", good), ("c", cur)], [("P1", 2), ("P1", 3)])
+        self.assertEqual(self.pitches(new, 2), ["C", "D", "E", "F"])
+        self.assertEqual(self.pitches(new, 3), ["C", "D", "E", "F"])
+        self.assertEqual([changed for changed, _ in results], [True, True])
+
+    def test_each_bar_gets_its_own_answer(self):
+        from choir_omr.barfix import reread_bars
+        cur = self.three(self.WRONG2, GOOD4)
+        good = self.three(GOOD4, GOOD4)
+        new, results = reread_bars(cur, [("a", good), ("b", good)], [("P1", 2), ("P1", 3)])
+        self.assertEqual([changed for changed, _ in results], [True, False])  # bar 3 was already fine
+        self.assertIn("same way again", results[1][1])
+        self.assertIsNotNone(new)
+
+    def test_nothing_changes_when_nothing_is_better(self):
+        from choir_omr.barfix import reread_bars
+        cur = self.three(self.WRONG2, GOOD4)
+        new, results = reread_bars(cur, [("a", cur), ("b", cur)], [("P1", 2)])
+        self.assertIsNone(new)
+        self.assertFalse(results[0][0])
+
+    def test_every_part_at_once(self):
+        from choir_omr.barfix import reread_bars
+        cur = self.three(self.WRONG2, GOOD4)
+        good = self.three(GOOD4, GOOD4)
+        new, results = reread_bars(cur, [("a", good), ("b", good)], [("*", 2)])
+        self.assertTrue(results[0][0])
+        self.assertIn("1 part", results[0][1])  # only P1 was wrong
+
+
 class EndOfScanCheck(unittest.TestCase):
     def test_bad_bars_lists_only_the_bars_that_dont_add_up(self):
         from choir_omr.barfix import bad_bars

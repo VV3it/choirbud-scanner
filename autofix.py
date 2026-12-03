@@ -9,8 +9,10 @@ from choir_omr.barfix import bad_bars, fix_bar
 from omr import VARIANTS, run_omr
 
 
-def auto_fix(xml: str, pages: list, score: dict, log=print, stats: dict | None = None) -> str:
-    """Never raises: the first reading is always kept if this goes wrong. `stats`, when given, is filled with what happened."""
+def auto_fix(xml: str, pages: list, score: dict, log=print, stats: dict | None = None, readings_out: list | None = None) -> str:
+    """Never raises: the first reading is always kept if this goes wrong. `stats`, when given, is filled with what happened.
+    `readings_out`, when given, gets every fresh reading of the pages made here, as (label, MusicXML), so a later re-read of a
+    bar can use them instead of reading the photos all over again."""
     stats = stats if stats is not None else {}
     try:
         bad = bad_bars(xml)
@@ -36,6 +38,8 @@ def auto_fix(xml: str, pages: list, score: dict, log=print, stats: dict | None =
                 log(f"  reading '{label}' failed: {e}")
                 continue
             readings.append((label, other))
+            if readings_out is not None:
+                readings_out.append((label, other))
             stats["readings"] = len(readings)
             for part_id, bar in bad_bars(xml):
                 fixed, msg = fix_bar(xml, readings, part_id, bar)
