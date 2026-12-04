@@ -26,6 +26,23 @@ Secrets (the database address and its service key) are stored as **GitHub Action
 3. Settings, Actions, General: under "Fork pull request workflows" choose "Require approval for all outside collaborators".
 4. Actions tab, "Read waiting scans", **Run workflow** to test it. The first run installs homr and takes several minutes.
 
+## Starting it the moment a scan is added
+
+GitHub's own schedule is slow (often one run every 1 to 2 hours), so the database starts the workflow itself when a scan or re-read is
+queued. This is set up in the app's database (migration `0016_start_scanner_on_new_job.sql`): a trigger asks GitHub to "Run workflow"
+for `scan.yml`, with a token that can **only start workflows in this repository**. It costs nothing.
+
+1. GitHub, Settings (your account), Developer settings, Personal access tokens, **Fine-grained tokens**, Generate new token.
+   Name: `choirbud scanner starter`. Expiration: 1 year (put a reminder in your calendar). Repository access: **Only select
+   repositories**, then `choirbud-scanner`. Repository permissions: **Actions: Read and write** (leave everything else on "No access";
+   Metadata read-only is added automatically). Generate, and copy the token. GitHub shows it once.
+2. In Supabase, SQL Editor: run migration 0016 (it only prepares the trigger), then in a **separate** query run
+   `select vault.create_secret('PASTE-THE-TOKEN-HERE', 'github_dispatch_token', 'starts the scanner when a scan is queued');`
+   with your token in place of the text. Do not save the token in a file or send it to anyone.
+3. Scan something in the app. In this repository's Actions tab a run should appear within about 10 seconds.
+
+The token cannot read or change code, but it can start runs, so treat it like a key: if it leaks, delete it on GitHub and make a new one.
+The scheduled run stays as a backup in case a start request is lost.
 ## The homr model files
 
 The pinned homr build needs model 566, and homr's own download page no longer offers it. This repository therefore keeps the five

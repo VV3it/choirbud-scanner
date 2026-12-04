@@ -339,11 +339,18 @@ def drain(budget_seconds: float, idle_text: str = "Waiting for work") -> int:
     threading.Thread(target=heartbeat_loop, daemon=True).start()
     deadline = time.time() + budget_seconds
     done = 0
+    claimed: dict[int, int] = {}
     while time.time() < deadline:
         set_activity(idle_text)
         job = sb.rpc("claim_job").execute().data
         if not job or not job.get("id"):
             break
+        # A scan is queued the moment it is added, before its photos have finished uploading; process() puts it back and tries
+        # again. If the photos never arrive (the upload was abandoned) stop after about 7 minutes instead of looping for the whole run.
+        claimed[job["id"]] = claimed.get(job["id"], 0) + 1
+        if claimed[job["id"]] > 40:
+            fail(job, "The photos never finished uploading. Try scanning it again.")
+            continue
         run_one(job)
         done += 1
     set_activity(idle_text)

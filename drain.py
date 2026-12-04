@@ -10,5 +10,5 @@ import os
 import worker
 
 if __name__ == "__main__":
-    done = worker.drain(float(os.environ.get("DRAIN_SECONDS", "3000")), idle_text="Checks for new scans every 5 minutes")
+    done = worker.drain(float(os.environ.get("DRAIN_SECONDS", "3000")), idle_text="On call · starts when a scan is added")
     print(f"finished: {done} job(s) done")

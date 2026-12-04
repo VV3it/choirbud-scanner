@@ -35,12 +35,12 @@ jobs:
             | python3 -c "import sys, json; print('yes' if json.load(sys.stdin) else 'no')")
           echo "waiting=$waiting" >> "$GITHUB_OUTPUT"
           echo "scans waiting: $waiting"
-          # Tell the app the scanner is on call (its status line says "not running" if it hears nothing for 12 minutes).
+          # Tell the app the scanner is on call (the app counts an "On call" scanner as running for 3 hours after its last word).
           # Never fatal: it does nothing until the app's migration 0014 has been run.
           curl -fsS -X POST "$SUPABASE_URL/rest/v1/worker_status?on_conflict=id" \
             -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
             -H "Content-Type: application/json" -H "Prefer: resolution=merge-duplicates,return=minimal" \
-            -d "{\"id\":1,\"last_seen\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"activity\":\"Checks for new scans every 5 minutes\"}" \
+            -d "{\"id\":1,\"last_seen\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"activity\":\"On call · starts when a scan is added\"}" \
             || echo "(status line not updated)"
 
       - uses: actions/checkout@v4
