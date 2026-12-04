@@ -276,9 +276,12 @@ def reread_bar(current_xml: str, readings: list[tuple[str, str]], part_id: str, 
     return out, f"Bar {bar_number} was changed: {count} of {usable} new readings agreed on a different version."
 
 
-def reread_bars(current_xml: str, readings: list[tuple[str, str]], requests: list[tuple[str, int]]) -> tuple[str | None, list[tuple[bool, str]]]:
+def reread_bars(current_xml: str, readings: list[tuple[str, str]], requests: list[tuple[str, int]],
+                closeups: dict[int, list[tuple[str, str]]] | None = None) -> tuple[str | None, list[tuple[bool, str]]]:
     """Several bars asked for at once, all judged against the same fresh readings (the pages are only read once for the lot).
     `requests` holds (part id, bar number); part id '*' means that bar in every part. Each change builds on the one before.
+    `closeups` holds, for some bar numbers, readings made from a close-up of just that bar; when a bar has at least two of them they
+    are judged instead of the whole-page readings (a close-up shows the scanner less to get confused by).
     Returns (the new MusicXML, or None when nothing changed; one (changed, message for the singer) per request, in order)."""
     xml_now = current_xml
     results: list[tuple[bool, str]] = []
@@ -287,8 +290,10 @@ def reread_bars(current_xml: str, readings: list[tuple[str, str]], requests: lis
         ids = [p.get("id") for p in ET.fromstring(xml_now).findall("part")] if part == "*" else [part]
         changed_parts = 0
         last_msg = ""
+        near = (closeups or {}).get(bar) or []
+        use = near if len(near) >= 2 else readings
         for pid in ids:
-            changed, last_msg = reread_bar(xml_now, readings, pid, bar)
+            changed, last_msg = reread_bar(xml_now, use, pid, bar)
             if changed:
                 xml_now = changed
                 changed_parts += 1

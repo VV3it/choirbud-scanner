@@ -21,6 +21,7 @@ from autofix import auto_fix
 import xml.etree.ElementTree as ET
 
 from choir_omr.barfix import fix_bar, reread_bar, reread_bars
+from choir_omr.closeup import closeup_readings
 from omr import VARIANTS, OmrError, run_omr
 
 load_dotenv()
@@ -181,6 +182,36 @@ def read_pages_again(score: dict, on_step=None) -> list[tuple[str, str]]:
     return [(label, have[label]) for label, _ in wanted if label in have]
 
 
+MAX_CLOSEUP_BARS = 8  # each close-up is a read of its own, so a long list gets them for the first few bars only
+
+
+def make_closeups(score: dict, current: str, bars: list[int], on_step=None) -> dict[int, list[tuple[str, str]]]:
+    """For each bar on the list (up to MAX_CLOSEUP_BARS), readings of a close-up picture of just that bar (see choir_omr.closeup).
+    A bar that can't be found on the photos with confidence gets none and is judged by the ordinary readings alone."""
+    from omr import run_homr
+
+    out: dict[int, list[tuple[str, str]]] = {}
+    t0 = time.perf_counter()
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            workdir = Path(tmp)
+            pages = []
+            for i, p in enumerate(score["page_paths"]):
+                dest = workdir / f"page-{i + 1}{Path(p).suffix}"
+                dest.write_bytes(sb.storage.from_("scans").download(p))
+                pages.append(dest)
+            for n, bar in enumerate(bars[:MAX_CLOSEUP_BARS], 1):
+                if on_step:
+                    on_step(f"Looking closely at bar {bar} ({n} of {min(len(bars), MAX_CLOSEUP_BARS)})")
+                made = closeup_readings(current, pages, bar, run_homr, workdir, log=print)
+                if made:
+                    out[bar] = made
+    except Exception as e:  # noqa: BLE001 - the ordinary re-read still works without close-ups
+        print(f"  close-ups skipped: {e}")
+    print(f"  [time] close-ups for {len(out)} of {min(len(bars), MAX_CLOSEUP_BARS)} bars in {time.perf_counter() - t0:.0f}s")
+    return out
+
+
 def process_rereads(first: dict) -> None:
     """People asked for bars to be read again. Everything waiting for the same score is taken together: the pages are read once
     (or not at all, when the last readings are still kept), every bar is judged against them, and the music file is saved once."""
@@ -211,9 +242,10 @@ def process_rereads(first: dict) -> None:
         readings = read_pages_again(score, on_step=lambda text: set_progress(ids, text))
         if not readings:
             raise OmrError("The pages couldn't be read again. Try again in a moment.")
-        set_progress(ids, "Comparing the new readings with the score")
         requests = [(str((j.get("payload") or {}).get("part", "")), int((j.get("payload") or {}).get("bar", 0))) for j in jobs]
-        result_xml, results = reread_bars(current, readings, requests)
+        closeups = make_closeups(score, current, sorted({b for _, b in requests}), on_step=lambda text: set_progress(ids, text))
+        set_progress(ids, "Comparing the new readings with the score")
+        result_xml, results = reread_bars(current, readings, requests, closeups)
         previous = None
         if result_xml is not None:
             set_progress(ids, "Saving the changed music")

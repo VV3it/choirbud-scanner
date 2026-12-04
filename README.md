@@ -1,4 +1,4 @@
-# Choirbud scanner (the homr reading pipeline)
+﻿# Choirbud scanner (the homr reading pipeline)
 
 This is the part of Choirbud that turns a photo of sheet music into MusicXML. It reads each page with
 [homr](https://github.com/liebharc/homr) (pinned build, model 566) and adds free repairs on top: staff counting and system
@@ -76,7 +76,7 @@ Releases, Draft a new release, tag `models-566`, attach `homr-models-566.zip`, P
 ## Tests
 
 ```
-python -m unittest test_clean_env test_barfix test_octave_rule test_staves test_accidentals test_split_measures test_extra_rests test_missed_barlines test_mixed_systems test_orientation test_preprocess
+python -m unittest test_clean_env test_barfix test_octave_rule test_staves test_accidentals test_split_measures test_extra_rests test_missed_barlines test_mixed_systems test_orientation test_preprocess test_barcrop
 ```
 
 The harness that measured this pipeline (50 new pages, each stage's effect) is not part of this repository.
