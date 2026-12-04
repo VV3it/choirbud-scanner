@@ -45,7 +45,7 @@ Releases, Draft a new release, tag `models-566`, attach `homr-models-566.zip`, P
   To try it on photos without a database: `python run_local.py page1.jpg --layout satb_4staff`.
 - **This is now the only copy of the worker.** The app's repository (private) keeps only the web app and the database scripts.
 - **homr and its models are AGPL-3.0.** Keeping this source public is how people using the service are offered the source of any
-  modified version. Choose a licence for the code in this repository deliberately (none is set yet).
+  modified version. This repository is licensed under the GNU Affero General Public License v3.0 (see `LICENSE`).
 
 ## Security notes
 
@@ -63,3 +63,7 @@ python -m unittest test_clean_env test_barfix test_octave_rule test_staves test_
 ```
 
 The harness that measured this pipeline (50 new pages, each stage's effect) is not part of this repository.
+
+## Licence
+
+Copyright (C) 2026 VV3it. This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License, version 3, as published by the Free Software Foundation. It is distributed without any warranty. If you run a modified version as a service that other people use, the AGPL requires you to offer them its source. homr and its model files, which this project downloads and runs, are also AGPL-3.0.
