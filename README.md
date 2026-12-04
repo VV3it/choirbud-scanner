@@ -42,6 +42,8 @@ Releases, Draft a new release, tag `models-566`, attach `homr-models-566.zip`, P
 - **Scheduled runs stop after 60 days without any commit** to the repository (GitHub's rule). Push a small change now and then, or
   re-enable the workflow in the Actions tab.
 - **Running it on your own computer** still works: copy `.env.example` to `.env`, set the homr paths, and run `python worker.py`.
+  To try it on photos without a database: `python run_local.py page1.jpg --layout satb_4staff`.
+- **This is now the only copy of the worker.** The app's repository (private) keeps only the web app and the database scripts.
 - **homr and its models are AGPL-3.0.** Keeping this source public is how people using the service are offered the source of any
   modified version. Choose a licence for the code in this repository deliberately (none is set yet).
 
