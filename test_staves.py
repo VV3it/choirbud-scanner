@@ -136,6 +136,17 @@ class MergeTests(unittest.TestCase):
         xml, _ = merge([GRAND], "custom", False, "T")
         self.assertEqual(len(list(ET.fromstring(xml).iter("score-part"))), 2)
 
+    def test_single_staff_plus_piano_is_one_voice_and_two_piano_staves_even_if_the_piano_switch_is_off(self):
+        from omr import part_names
+        want = ["Voice", "Piano (right hand)", "Piano (left hand)"]
+        self.assertEqual(part_names("single_piano", False), want)
+        self.assertEqual(part_names("single_piano", True), want)
+        # a page of three staves (voice + grand staff) reads as one system of 3 parts
+        import omr
+        one_voice = '<score-partwise version="4.0"><part-list><score-part id="P1"/></part-list><part id="P1"><measure number="1"/></part></score-partwise>'
+        xml, _ = omr.merge([one_voice, GRAND], "single_piano", False, "T")
+        self.assertEqual([p.findtext("part-name") for p in ET.fromstring(xml).iter("score-part")], want)
+
     def test_label_for_maps_numbered_voices_to_plain_names(self):
         self.assertEqual([label_for(n) for n in ["Tenor 2", "Alto 1", "Soprano", "Treble staff (S/A)"]],
                          ["Tenor", "Alto", "Soprano", "Treble staff (S/A)"])

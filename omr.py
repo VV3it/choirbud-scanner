@@ -30,6 +30,9 @@ LAYOUT_PARTS: dict[str, list[str] | None] = {
     "ssaa": ["Soprano 1", "Soprano 2", "Alto 1", "Alto 2"],
     # Two voices share each staff, so these are NOT separated into S/A/T/B yet.
     "satb_2staff": ["Treble staff (S/A)", "Bass staff (T/B)"],
+    # One staff for the voices (everyone on the same line, for example a melody or a unison hymn) plus a piano part.
+    # The piano is part of the layout, so a score with this layout always has its two piano staves (see part_names).
+    "single_piano": ["Voice"],
     "open_score": None,  # unknown staff count: every detected staff becomes its own part
     "custom": None,
 }
@@ -197,6 +200,8 @@ def part_names(layout: str, has_piano: bool, staves_per_system: int | None = Non
     For `open_score`/`custom` the uploader supplies `staves_per_system` (piano staves included); with a piano part the
     last two staves are named as its hands."""
     names = LAYOUT_PARTS.get(layout)
+    if layout == "single_piano":
+        has_piano = True  # one voice staff + the two piano staves, whatever the piano switch says
     if names is not None:
         return names + (PIANO_PARTS if has_piano else [])
     if not staves_per_system or staves_per_system < 1:
